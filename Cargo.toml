@@ -1,0 +1,13 @@
+[package]
+name = "neuro_core"
+version = "0.1.0"
+edition = "2021"
+authors = ["Fadi Zeidan <@zeidanf03-arch>"]
+description = "A modular no_std Rust kernel exploring low-level safety, synchronization, and sovereign control logic."
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "neuro_core"
+path = "src/lib.rs"
+
+[dependencies]
