@@ -26,9 +26,17 @@ The runnable [`sovereign_session` example](examples/sovereign_session.rs) demons
 cargo run --example sovereign_session
 ```
 
+The deterministic [`replay_lab` example](examples/replay_lab.rs) prints CSV telemetry suitable for the offline Arabic viewer in [`pulse_ui/index.html`](pulse_ui/index.html):
+
+```sh
+cargo run --example replay_lab > replay.csv
+```
+
+Open `pulse_ui/index.html` locally and load `replay.csv`, or use the interactive event buttons.
+
 ## Verification
 
-`cargo test` passes all 23 tests, including lifecycle, MetaGovernor adaptation, cooldown, and change-budget coverage. Example targets also pass `cargo check --examples`.
+`cargo test` passes all 23 tests, including lifecycle, MetaGovernor adaptation, cooldown, and change-budget coverage. All examples and targets pass `cargo check --all-targets`.
 
 ---
 

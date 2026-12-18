@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>عارض نبضات neuro_core</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #101820;
+      color: #e8f0f2;
+    }
+    body { max-width: 1000px; margin: 0 auto; padding: 24px; }
+    h1 { margin-bottom: 8px; }
+    p { color: #b7c8ce; }
+    .panel, .metric {
+      background: #1b2a34;
+      border: 1px solid #304652;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    button, .file-button {
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: #08212a;
+      background: #72d6bd;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.reject { background: #ffb86b; }
+    button.veto { background: #ff7b83; }
+    button.secondary { background: #bfd0dc; }
+    input[type="file"] { max-width: 100%; color: #e8f0f2; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 16px 0; }
+    .metric span { display: block; color: #a9bdc6; font-size: .9rem; }
+    .metric strong { display: block; margin-top: 6px; font-size: 1.35rem; }
+    .table-wrap { overflow-x: auto; margin-top: 16px; }
+    table { width: 100%; border-collapse: collapse; background: #1b2a34; }
+    th, td { padding: 10px; border-bottom: 1px solid #304652; text-align: right; white-space: nowrap; }
+    th { color: #8fe4ce; }
+    #message { min-height: 1.5em; color: #ffd18f; }
+    @media (max-width: 520px) { body { padding: 14px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>عارض نبضات neuro_core</h1>
+    <p>عرض محلي يعمل دون اتصال. سجّل أحداثاً تفاعلية أو حمّل ملف replay.csv ناتجاً عن مثال Rust.</p>
+
+    <section class="panel" aria-label="عناصر التحكم">
+      <div class="controls">
+        <button id="accepted">مزامنة مقبولة</button>
+        <button id="rejected" class="reject">مزامنة مرفوضة</button>
+        <button id="veto" class="veto">تسجيل فيتو</button>
+        <button id="clear" class="secondary">مسح السجل</button>
+        <label class="file-button" for="csvFile">تحميل replay.csv</label>
+        <input id="csvFile" type="file" accept=".csv,text/csv">
+      </div>
+      <p id="message" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="metrics" aria-label="ملخص القياسات">
+      <div class="metric"><span>عدد النبضات</span><strong id="count">0</strong></div>
+      <div class="metric"><span>الحد الحالي</span><strong id="limit">5</strong></div>
+      <div class="metric"><span>درجة الاستقرار</span><strong id="stability">100%</strong></div>
+      <div class="metric"><span>الحالة الأخيرة</span><strong id="latest">—</strong></div>
+    </section>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>النبضة</th>
+            <th>الحد السابق</th>
+            <th>الحد الحالي</th>
+            <th>الاستقرار</th>
+            <th>النتيجة</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script>
+    "use strict";
+    const rows = [];
+    const telemetry = { accepted: 0, rejected: 0, veto: 0, invalid: 0 };
+    let tick = 0;
+    let currentLimit = 5;
+    let ticksSinceChange = 2;
+    let changesInWindow = 0;
+    let windowElapsed = 0;
+    const cooldown = 2;
+    const windowSize = 10;
+    const maxChanges = 3;
+    const minLimit = 2;
+    const maxLimit = 8;
+
+    const byId = (id) => document.getElementById(id);
+    const stabilityScore = () => {
+      const total = telemetry.accepted + telemetry.rejected + telemetry.veto + telemetry.invalid;
+      return total === 0 ? 100 : Math.floor(telemetry.accepted * 100 / total);
+    };
+
+    function evaluate(status, score) {
+      if (ticksSinceChange < cooldown) {
+        const remaining = cooldown - ticksSinceChange;
+        ticksSinceChange += 1;
+        return `cooldown:${remaining}`;
+      }
+      if (changesInWindow >= maxChanges) return "budget_exhausted";
+
+      let action = "hold";
+      if (telemetry.veto >= 2 || score < 50) {
+        action = "reset";
+      } else if (telemetry.rejected > 0 && currentLimit > minLimit) {
+        currentLimit = Math.max(minLimit, currentLimit - 1);
+        action = "tighten";
+      } else if (score >= 95 && telemetry.accepted >= 10 && currentLimit < maxLimit) {
+        currentLimit = Math.min(maxLimit, currentLimit + 1);
+        action = "relax";
+      }
+
+      if (action === "tighten" || action === "relax" || action === "reset") {
+        ticksSinceChange = 0;
+        changesInWindow += 1;
+      } else {
+        ticksSinceChange += 1;
+      }
+      if (action === "reset") {
+        telemetry.accepted = 0;
+        telemetry.rejected = 0;
+        telemetry.veto = 0;
+        telemetry.invalid = 0;
+      }
+      return `applied:${action}`;
+    }
+
+    function addRow(row) {
+      rows.push(row);
+      render();
+    }
+
+    function record(kind) {
+      const previous = currentLimit;
+      if (kind === "accepted") telemetry.accepted += 1;
+      if (kind === "rejected") telemetry.rejected += 1;
+      if (kind === "veto") telemetry.veto += 1;
+      const score = stabilityScore();
+
+      tick += 1;
+      if (windowElapsed >= windowSize) {
+        windowElapsed = 0;
+        changesInWindow = 0;
+      }
+      windowElapsed += 1;
+
+      const result = evaluate(kind, score);
+      addRow([tick, previous, currentLimit, score, result]);
+      byId("message").textContent = "";
+    }
+
+    function render() {
+      const body = byId("rows");
+      body.replaceChildren();
+      for (const row of rows.slice().reverse()) {
+        const tr = document.createElement("tr");
+        for (const value of row) {
+          const td = document.createElement("td");
+          td.textContent = String(value);
+          tr.appendChild(td);
+        }
+        body.appendChild(tr);
+      }
+      byId("count").textContent = String(rows.length);
+      byId("limit").textContent = String(currentLimit);
+      const score = rows.length ? rows[rows.length - 1][3] : stabilityScore();
+      byId("stability").textContent = `${score}%`;
+      byId("latest").textContent = rows.length ? String(rows[rows.length - 1][4]) : "—";
+    }
+
+    function parseCsv(text) {
+      const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+      const expected = ["tick", "prev_limit", "curr_limit", "stability", "status"];
+      const header = lines.shift()?.split(",").map((cell) => cell.trim());
+      if (!header || header.length !== expected.length ||
+          !expected.every((name, index) => header[index] === name)) {
+        throw new Error("عناوين CSV غير متوافقة مع replay_lab.");
+      }
+      return lines.filter((line) => line.trim()).map((line, index) => {
+        const fields = line.split(",").map((cell) => cell.trim());
+        if (fields.length !== 5 || !fields.slice(0, 4).every((field) => /^\d+$/.test(field))) {
+          throw new Error(`تعذّر قراءة الصف ${index + 2}.`);
+        }
+        return [Number(fields[0]), Number(fields[1]), Number(fields[2]), Number(fields[3]), fields[4]];
+      });
+    }
+
+    byId("accepted").addEventListener("click", () => record("accepted"));
+    byId("rejected").addEventListener("click", () => record("rejected"));
+    byId("veto").addEventListener("click", () => record("veto"));
+    byId("clear").addEventListener("click", () => {
+      rows.length = 0;
+      telemetry.accepted = telemetry.rejected = telemetry.veto = telemetry.invalid = 0;
+      tick = 0;
+      currentLimit = 5;
+      ticksSinceChange = cooldown;
+      changesInWindow = windowElapsed = 0;
+      byId("message").textContent = "";
+      render();
+    });
+    byId("csvFile").addEventListener("change", async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        const imported = parseCsv(await file.text());
+        rows.splice(0, rows.length, ...imported);
+        tick = imported.reduce((max, row) => Math.max(max, row[0]), 0);
+        if (imported.length) currentLimit = imported[imported.length - 1][2];
+        byId("message").textContent = `تم تحميل ${imported.length} صفاً من ${file.name}.`;
+        render();
+      } catch (error) {
+        byId("message").textContent = error.message;
+      }
+      event.target.value = "";
+    });
+  </script>
+</body>
+</html>
