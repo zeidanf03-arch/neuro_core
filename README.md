@@ -13,6 +13,7 @@ A modular `no_std` Rust kernel exploring low-level safety, synchronization, and 
 - **Memory & Type Safety:** Leveraging Rust's ownership model and `no_std` constraints to minimize runtime overhead and unsafe assumptions.
 - **Synchronization & Timing:** Designing predictable timing, epoch/state validation, and controlled lock/veto mechanics.
 - **Sovereign Control Logic:** Keeping clear, deterministic boundaries and human-aligned safeguards at the system level.
+- **MetaGovernor:** Tracks synchronization and control telemetry, recommends resets, and can safely tighten or relax epoch-drift limits within configured bounds.
 
 ---
 
@@ -26,7 +27,7 @@ cargo run --example sovereign_session
 
 ## Verification
 
-`cargo test` passes all 12 tests, including the end-to-end session lifecycle. Example targets also pass `cargo check --examples`.
+`cargo test` passes all 19 tests, including end-to-end session lifecycle and MetaGovernor adaptation coverage. Example targets also pass `cargo check --examples`.
 
 ---
 
