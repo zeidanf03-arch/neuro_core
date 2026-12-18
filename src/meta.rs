@@ -94,6 +94,10 @@ impl MetaGovernor {
         self.current_drift_limit
     }
 
+    pub const fn mode(&self) -> AdaptationMode {
+        self.mode
+    }
+
     pub const fn telemetry(&self) -> &SessionTelemetry {
         &self.telemetry
     }

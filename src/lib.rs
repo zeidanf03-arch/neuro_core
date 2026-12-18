@@ -1,6 +1,7 @@
 #![no_std]
 
 pub mod control;
+pub mod evolution_gate;
 pub mod meta;
 pub mod state;
 pub mod sync;
